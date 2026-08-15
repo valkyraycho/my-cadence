@@ -2,6 +2,7 @@ package history
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -31,4 +32,23 @@ type WorkflowExecutionStartedAttributes struct {
 // WorkflowExecutionCompletedAttributes is the payload of a Completed event.
 type WorkflowExecutionCompletedAttributes struct {
 	Result []byte `json:"result"`
+}
+
+func MakeEvent(eventType EventType, attrs any) (Event, error) {
+	data, err := json.Marshal(attrs)
+	if err != nil {
+		return Event{}, fmt.Errorf("make event marshal: %w", err)
+	}
+	return Event{
+		Type: eventType,
+		Data: json.RawMessage(data),
+	}, nil
+}
+
+func ParseStarted(event Event) (WorkflowExecutionStartedAttributes, error) {
+	var attrs WorkflowExecutionStartedAttributes
+	if err := json.Unmarshal(event.Data, &attrs); err != nil {
+		return attrs, fmt.Errorf("parse started attributes: %w", err)
+	}
+	return attrs, nil
 }
