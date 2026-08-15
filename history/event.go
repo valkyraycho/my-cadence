@@ -12,9 +12,23 @@ const (
 	EventTypeWorkflowExecutionCompleted EventType = "WorkflowExecutionCompleted"
 )
 
+// Event is one immutable record in a workflow execution's history
 type Event struct {
 	ID        int64           `json:"id"`
 	Timestamp time.Time       `json:"timestamp"`
 	Type      EventType       `json:"type"`
 	Data      json.RawMessage `json:"data"`
+}
+
+// WorkflowExecutionStartedAttributes is the payload of a Started event.
+// WorkflowType records which function the execution runs — Replay needs it to
+// look the function up in the registry, so it must live in the durable history.
+type WorkflowExecutionStartedAttributes struct {
+	WorkflowType string `json:"workflowType"`
+	Input        []byte `json:"input"`
+}
+
+// WorkflowExecutionCompletedAttributes is the payload of a Completed event.
+type WorkflowExecutionCompletedAttributes struct {
+	Result []byte `json:"result"`
 }
