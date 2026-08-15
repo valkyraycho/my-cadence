@@ -1,0 +1,81 @@
+# prek — pre-commit and pre-push hooks for v1-xsp-adapter.
+# Install the git hooks once with:  prek install && prek install --hook-type pre-push
+# Run everything on demand with:  prek run --all-files
+# Run the pre-push suite on demand with:  prek run --hook-stage pre-push
+# Package-level checks (vet/build/test) run on the whole module via ./...
+
+minimum_prek_version = "0.2.0"
+
+[[repos]]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "v6.0.0"
+hooks = [
+  { id = "trailing-whitespace" },
+  { id = "end-of-file-fixer" },
+  { id = "check-yaml" },
+  { id = "check-toml" },
+  { id = "check-added-large-files" },
+  { id = "check-merge-conflict" },
+  { id = "mixed-line-ending", args = ["--fix=lf"] },
+]
+
+[[repos]]
+repo = "https://github.com/golangci/golangci-lint"
+# Pinned to the same patch version as CI. Bump both together.
+rev = "v2.10.0"
+hooks = [
+  { id = "golangci-lint", args = ["--timeout=5m"] },
+]
+
+# File-level formatters operate on the changed Go files only.
+[[repos]]
+repo = "local"
+hooks = [
+  {
+    id = "go-fmt",
+    name = "go fmt",
+    language = "system",
+    entry = "gofmt -s -l -w",
+    files = "\\.go$",
+  },
+  {
+    id = "go-imports",
+    name = "go imports",
+    language = "system",
+    entry = "goimports -l -w",
+    files = "\\.go$",
+  },
+]
+
+# Package-level checks need the whole module, so they run via ./... (not the
+# changed-file list).
+[[repos]]
+repo = "local"
+hooks = [
+  {
+    id = "go-vet",
+    name = "go vet",
+    language = "system",
+    entry = "go vet ./...",
+    pass_filenames = false,
+    always_run = true,
+  },
+  {
+    id = "go-build",
+    name = "go build",
+    language = "system",
+    entry = "go build ./...",
+    pass_filenames = false,
+    always_run = true,
+  },
+  {
+    id = "go-test",
+    name = "go test",
+    language = "system",
+    entry = "go test ./...",
+    pass_filenames = false,
+    always_run = true,
+    # Full suite is too slow for every commit; run it on push and on-demand.
+    stages = ["pre-push", "manual"],
+  },
+]
