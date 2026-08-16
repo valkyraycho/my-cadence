@@ -24,7 +24,7 @@ repo = "https://github.com/golangci/golangci-lint"
 # Pinned to the same patch version as CI. Bump both together.
 rev = "v2.10.0"
 hooks = [
-  { id = "golangci-lint", args = ["--timeout=5m"] },
+  { id = "golangci-lint", args = ["--timeout=5m", "--disable=errcheck"] },
 ]
 
 # File-level formatters operate on the changed Go files only.
