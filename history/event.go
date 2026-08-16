@@ -47,6 +47,9 @@ func MakeEvent(eventType EventType, attrs any) (Event, error) {
 
 func ParseStarted(event Event) (WorkflowExecutionStartedAttributes, error) {
 	var attrs WorkflowExecutionStartedAttributes
+	if event.Type != EventTypeWorkflowExecutionStarted {
+		return attrs, fmt.Errorf("parse started attributes: event type %q is not %q", event.Type, EventTypeWorkflowExecutionStarted)
+	}
 	if err := json.Unmarshal(event.Data, &attrs); err != nil {
 		return attrs, fmt.Errorf("parse started attributes: %w", err)
 	}

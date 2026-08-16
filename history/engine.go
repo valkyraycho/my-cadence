@@ -66,6 +66,10 @@ func (e *Engine) Replay(ctx context.Context, workflowID string) ([]byte, error) 
 }
 
 func (e *Engine) replayEvents(ctx context.Context, events []Event) ([]byte, error) {
+	if len(events) == 0 {
+		return nil, errors.New("history: cannot replay empty history")
+	}
+
 	startedEvent := events[0]
 	attrs, err := ParseStarted(startedEvent)
 	if err != nil {

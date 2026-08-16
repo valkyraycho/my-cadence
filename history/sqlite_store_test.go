@@ -1,11 +1,13 @@
 package history_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/valkyraycho/my-cadence/history"
 )
@@ -23,6 +25,7 @@ func TestSQLiteStorePersistsAcrossStoreInstances(t *testing.T) {
 		t.Fatalf("MakeEvent: %v", err)
 	}
 	started.ID = 1
+	started.Timestamp = time.Date(2026, time.August, 16, 12, 0, 0, 123456789, time.UTC)
 	if err := store1.CreateHistory(ctx, "wf-1", started); err != nil {
 		t.Fatalf("CreateHistory: %v", err)
 	}
@@ -37,6 +40,12 @@ func TestSQLiteStorePersistsAcrossStoreInstances(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].ID != 1 {
 		t.Fatalf("persisted history = %+v, want one event with ID 1", got)
+	}
+	if !got[0].Timestamp.Equal(started.Timestamp) {
+		t.Errorf("timestamp = %v, want %v", got[0].Timestamp, started.Timestamp)
+	}
+	if !bytes.Equal(got[0].Data, started.Data) {
+		t.Errorf("data = %s, want %s", got[0].Data, started.Data)
 	}
 }
 
