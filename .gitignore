@@ -1,0 +1,11 @@
+# Go build/test artifacts
+*.test
+*.out
+
+# Local SQLite databases (tests write to t.TempDir, but guard against strays)
+*.db
+*.db-shm
+*.db-wal
+
+# Editor/OS junk
+.DS_Store
