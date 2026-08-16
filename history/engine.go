@@ -3,6 +3,8 @@ package history
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 )
 
 // ErrExecutionNotFound is returned when no execution with the given ID exists.
@@ -24,23 +26,95 @@ func NewEngine(store Store) *Engine {
 	}
 }
 
-func (e *Engine) RegisterWorkflow(workflowName string, fn WorkflowFunc) error {
+func (e *Engine) RegisterWorkflow(workflowType string, fn WorkflowFunc) error {
+	if fn == nil {
+		return errors.New("nil workflow function")
+	}
+	if _, exists := e.registry[workflowType]; exists {
+		return fmt.Errorf("duplicate workflow type: %s", workflowType)
+	}
+	e.registry[workflowType] = fn
 	return nil
 }
 
-func (e *Engine) StartWorkflow(ctx context.Context, workflowID, workflowName string, input []byte) (int64, error) {
-	return 0, nil
+func (e *Engine) StartWorkflow(ctx context.Context, workflowID, workflowType string, input []byte) (int64, error) {
+	attrs := WorkflowExecutionStartedAttributes{
+		WorkflowType: workflowType,
+		Input:        input,
+	}
+	event, err := MakeEvent(EventTypeWorkflowExecutionStarted, attrs)
+	if err != nil {
+		return 0, fmt.Errorf("make workflow execution started event: %w", err)
+	}
+	event.ID = 1
+	event.Timestamp = time.Now().UTC()
+	if err := e.store.CreateHistory(ctx, workflowID, event); err != nil {
+		return 0, fmt.Errorf("create history for workflow execution started: %w", err)
+	}
+	return event.ID, nil
 }
 
 // Replay runs the workflow function against the persisted history and returns
 // the result WITHOUT appending anything. It is a pure read — calling it must
 // never mutate the history. This is the determinism/durability check.
 func (e *Engine) Replay(ctx context.Context, workflowID string) ([]byte, error) {
-	return nil, nil
+	events, err := e.store.ReadHistory(ctx, workflowID)
+	if err != nil {
+		return nil, fmt.Errorf("read history of workflow %s: %w", workflowID, err)
+	}
+	return e.replayEvents(ctx, events)
+}
+
+func (e *Engine) replayEvents(ctx context.Context, events []Event) ([]byte, error) {
+	startedEvent := events[0]
+	attrs, err := ParseStarted(startedEvent)
+	if err != nil {
+		return nil, fmt.Errorf("parse started event: %w", err)
+	}
+	workflowFunc, exists := e.registry[attrs.WorkflowType]
+	if !exists {
+		return nil, fmt.Errorf("workflow type %s does not exist", attrs.WorkflowType)
+	}
+	result, err := workflowFunc(ctx, attrs.Input)
+	if err != nil {
+		return nil, fmt.Errorf("invoke workflow function %s: %w", attrs.WorkflowType, err)
+	}
+
+	return result, nil
 }
 
 // ProcessDecisionTask replays the history, then appends the completion event.
 // If the execution is already completed it returns ErrWorkflowAlreadyCompleted.
 func (e *Engine) ProcessDecisionTask(ctx context.Context, workflowID string) error {
+	events, err := e.store.ReadHistory(ctx, workflowID)
+	if err != nil {
+		return fmt.Errorf("read history of workflow %s: %w", workflowID, err)
+	}
+
+	latestEvent := events[len(events)-1]
+	if latestEvent.Type == EventTypeWorkflowExecutionCompleted {
+		return ErrWorkflowAlreadyCompleted
+	}
+
+	replayResult, err := e.replayEvents(ctx, events)
+	if err != nil {
+		return fmt.Errorf("replay workflow %s: %w", workflowID, err)
+	}
+
+	completedAttr := WorkflowExecutionCompletedAttributes{
+		Result: replayResult,
+	}
+	completedEvent, err := MakeEvent(EventTypeWorkflowExecutionCompleted, completedAttr)
+	if err != nil {
+		return fmt.Errorf("make event for workflow execution completed: %w", err)
+	}
+
+	completedEvent.ID = latestEvent.ID + 1
+	completedEvent.Timestamp = time.Now().UTC()
+
+	if err := e.store.AppendEvents(ctx, workflowID, []Event{completedEvent}); err != nil {
+		return fmt.Errorf("append workflow execution completed event: %w", err)
+	}
+
 	return nil
 }
