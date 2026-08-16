@@ -2,9 +2,14 @@ package history_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"path/filepath"
 	"sync"
+
 	"testing"
+
+	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/valkyraycho/my-cadence/history"
 )
@@ -20,6 +25,30 @@ var _ history.Store = (*memoryStore)(nil)
 
 func newInMemoryStore() *memoryStore {
 	return &memoryStore{events: make(map[string][]history.Event)}
+}
+
+func newSQLiteStore(t *testing.T) *history.SQLiteStore {
+	t.Helper()
+	return newSQLiteStoreAt(t, filepath.Join(t.TempDir(), "workflow.db"))
+}
+
+func newSQLiteStoreAt(t *testing.T, dsn string) *history.SQLiteStore {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close database: %v", err)
+		}
+	})
+
+	if err := history.Migrate(db); err != nil {
+		t.Fatalf("history.Migrate: %v", err)
+	}
+	return history.NewSQLiteStore(db)
 }
 
 func (m *memoryStore) CreateHistory(_ context.Context, workflowID string, event history.Event) error {
