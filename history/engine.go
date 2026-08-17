@@ -10,6 +10,9 @@ import (
 // ErrExecutionNotFound is returned when no execution with the given ID exists.
 var ErrExecutionNotFound = errors.New("history: execution not found")
 
+// ErrWorkflowAlreadyExists is returned when an execution with the given ID exists.
+var ErrWorkflowAlreadyExists = errors.New("workflow already exists")
+
 // ErrWorkflowAlreadyCompleted is returned when a decision task is processed for
 // an execution that is already completed — it must not append anything.
 var ErrWorkflowAlreadyCompleted = errors.New("history: workflow already completed")
@@ -52,6 +55,14 @@ func (e *Engine) StartWorkflow(ctx context.Context, workflowID, workflowType str
 		return 0, fmt.Errorf("create history for workflow execution started: %w", err)
 	}
 	return event.ID, nil
+}
+
+func (e *Engine) GetHistory(ctx context.Context, workflowID string) ([]Event, error) {
+	events, err := e.store.ReadHistory(ctx, workflowID)
+	if err != nil {
+		return nil, fmt.Errorf("read history of workflow %s: %w", workflowID, err)
+	}
+	return events, nil
 }
 
 // Replay runs the workflow function against the persisted history and returns

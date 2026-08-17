@@ -3,10 +3,11 @@ package history
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/mattn/go-sqlite3"
 )
 
 var _ Store = (*SQLiteStore)(nil)
@@ -37,7 +38,13 @@ func (s *SQLiteStore) CreateHistory(ctx context.Context, workflowID string, even
 		[]byte(event.Data),
 	)
 	if err != nil {
-		return fmt.Errorf("insert history event: %w", err)
+		var sqliteErr sqlite3.Error
+		switch {
+		case errors.As(err, &sqliteErr) && errors.Is(sqliteErr.Code, sqlite3.ErrConstraint):
+			return ErrWorkflowAlreadyExists
+		default:
+			return fmt.Errorf("insert history event: %w", err)
+		}
 	}
 	return nil
 }
