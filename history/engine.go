@@ -98,6 +98,39 @@ func (e *Engine) replayEvents(ctx context.Context, events []Event) ([]byte, erro
 	return result, nil
 }
 
+// CompleteWorkflow records a result produced by an external worker. Unlike
+// ProcessDecisionTask, it does not require the workflow function to be
+// registered in this process — it appends the provided result directly. A
+// separate worker owns user workflow code and submits its output over the
+// wire.
+//
+// It returns ErrExecutionNotFound if the workflow does not exist and
+// ErrWorkflowAlreadyCompleted if the workflow is already terminal.
+func (e *Engine) CompleteWorkflow(ctx context.Context, workflowID string, result []byte) error {
+	events, err := e.store.ReadHistory(ctx, workflowID)
+	if err != nil {
+		return err
+	}
+
+	latestEvent := events[len(events)-1]
+	if latestEvent.Type == EventTypeWorkflowExecutionCompleted {
+		return ErrWorkflowAlreadyCompleted
+	}
+
+	completedAttr := WorkflowExecutionCompletedAttributes{Result: result}
+	completedEvent, err := MakeEvent(EventTypeWorkflowExecutionCompleted, completedAttr)
+	if err != nil {
+		return fmt.Errorf("make event for workflow execution completed: %w", err)
+	}
+	completedEvent.ID = latestEvent.ID + 1
+	completedEvent.Timestamp = time.Now().UTC()
+
+	if err := e.store.AppendEvents(ctx, workflowID, []Event{completedEvent}); err != nil {
+		return fmt.Errorf("append workflow execution completed event: %w", err)
+	}
+	return nil
+}
+
 // ProcessDecisionTask replays the history, then appends the completion event.
 // If the execution is already completed it returns ErrWorkflowAlreadyCompleted.
 func (e *Engine) ProcessDecisionTask(ctx context.Context, workflowID string) error {

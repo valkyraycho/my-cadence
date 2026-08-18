@@ -19,6 +19,7 @@ func NewHTTPHandler(engine *Engine) http.Handler {
 
 	mux.HandleFunc("POST /v1/workflows", h.handleStartWorkflow)
 	mux.HandleFunc("POST /v1/workflows/{workflowID}/decision", h.handleProcessDecision)
+	mux.HandleFunc("POST /v1/workflows/{workflowID}/completion", h.handleCompleteWorkflow)
 	mux.HandleFunc("GET /v1/workflows/{workflowID}/history", h.handleGetHistory)
 
 	return mux
@@ -82,6 +83,33 @@ func (h *workflowHandler) handleStartWorkflow(w http.ResponseWriter, r *http.Req
 func (h *workflowHandler) handleProcessDecision(w http.ResponseWriter, r *http.Request) {
 	workflowID := r.PathValue("workflowID")
 	if err := h.engine.ProcessDecisionTask(r.Context(), workflowID); err != nil {
+		switch {
+		case errors.Is(err, ErrExecutionNotFound):
+			jsonError(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, ErrWorkflowAlreadyCompleted):
+			jsonError(w, err.Error(), http.StatusConflict)
+		default:
+			jsonError(w, fmt.Sprintf("Internal Server Error: %v", err), http.StatusInternalServerError)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type completeWorkflowRequest struct {
+	Result []byte `json:"result"`
+}
+
+func (h *workflowHandler) handleCompleteWorkflow(w http.ResponseWriter, r *http.Request) {
+	workflowID := r.PathValue("workflowID")
+
+	var req completeWorkflowRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "Invalid Request Body", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.engine.CompleteWorkflow(r.Context(), workflowID, req.Result); err != nil {
 		switch {
 		case errors.Is(err, ErrExecutionNotFound):
 			jsonError(w, err.Error(), http.StatusNotFound)
