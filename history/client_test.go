@@ -69,3 +69,33 @@ func TestHTTPClientUsesProvidedHTTPClient(t *testing.T) {
 		t.Fatal("NewHTTPClientWithClient returned nil")
 	}
 }
+
+func TestHTTPClientGetHistoryReturnsEvents(t *testing.T) {
+	_, _, server := newHistoryHTTPServer(t)
+	client := history.NewHTTPClient(server.URL)
+
+	if _, err := client.StartWorkflow(context.Background(), "wf-client-history", "client-workflow", []byte("input")); err != nil {
+		t.Fatalf("StartWorkflow: %v", err)
+	}
+
+	events, err := client.GetHistory(context.Background(), "wf-client-history")
+	if err != nil {
+		t.Fatalf("GetHistory: %v", err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("history length = %d, want 1", len(events))
+	}
+	if events[0].Type != history.EventTypeWorkflowExecutionStarted {
+		t.Errorf("event type = %q, want Started", events[0].Type)
+	}
+}
+
+func TestHTTPClientGetHistoryReturnsRemoteError(t *testing.T) {
+	_, _, server := newHistoryHTTPServer(t)
+	client := history.NewHTTPClient(server.URL)
+
+	_, err := client.GetHistory(context.Background(), "missing")
+	if err == nil {
+		t.Fatal("GetHistory: want remote not-found error, got nil")
+	}
+}

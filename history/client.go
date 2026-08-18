@@ -56,6 +56,18 @@ func (c *HTTPClient) CompleteWorkflow(ctx context.Context, workflowID string, re
 	return c.doJSON(ctx, http.MethodPost, path, req, nil)
 }
 
+// GetHistory fetches the full event history for a workflow execution over HTTP.
+// It is the read-side half the worker needs to replay a workflow locally.
+func (c *HTTPClient) GetHistory(ctx context.Context, workflowID string) ([]Event, error) {
+	path := "/v1/workflows/" + url.PathEscape(workflowID) + "/history"
+
+	var resp getHistoryResponse
+	if err := c.doJSON(ctx, http.MethodGet, path, nil, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Events, nil
+}
+
 // doJSON marshals req as JSON, POSTs it to path, and decodes a JSON response
 // into resp (which may be nil). Any non-2xx status is returned as an error.
 func (c *HTTPClient) doJSON(ctx context.Context, method, path string, req, resp any) error {
